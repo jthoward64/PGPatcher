@@ -224,23 +224,18 @@ std::vector<MO2DataFolder::File> MO2DataFolder::walkFolder(const std::filesystem
         if (!entry.isDirectory)
             addFile(entry.name, entry, false);
 
-    for (const auto& mappedFolder : options.foldersToMap) {
-        std::error_code ec;
-        if (!std::filesystem::is_directory(folder / mappedFolder, ec))
+    for (const auto& folderEntry : *topLevel) {
+        if (!folderEntry.isDirectory || !options.foldersToMap.contains(StringUtil::toLowerASCIIFast(folderEntry.name)))
             continue;
-
-        FileUtil::DirectoryEntry folderEntry;
-        folderEntry.name = mappedFolder.wstring();
-        folderEntry.isDirectory = true;
         if (isSkippedFolder(folderEntry))
             continue;
 
         // The walk of FileUtil::walkDirectory(): links are visited, never followed. A hidden folder is walked, as the
         // game reads it, and what is below it is flagged.
-        const std::wstring prefix = (mappedFolder / L"").wstring();
+        const std::wstring prefix = folderEntry.name + L'\\';
         std::vector<std::wstring> hiddenPrefixes;
         std::vector<std::pair<std::filesystem::path, std::wstring>> pendingFolders;
-        pendingFolders.emplace_back(mappedFolder, std::wstring());
+        pendingFolders.emplace_back(folderEntry.name, std::wstring());
         while (!pendingFolders.empty()) {
             const auto [relDir, relPrefix] = std::move(pendingFolders.back());
             pendingFolders.pop_back();

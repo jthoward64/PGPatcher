@@ -30,6 +30,11 @@ std::wstring parent(std::wstring_view gamePath)
     return pos == std::wstring_view::npos ? std::wstring() : std::wstring(gamePath.substr(0, pos));
 }
 
+std::wstring topFolder(std::wstring_view gamePath)
+{
+    return std::wstring(gamePath.substr(0, gamePath.find_first_of(separators)));
+}
+
 std::wstring filename(std::wstring_view gamePath)
 {
     const auto pos = gamePath.find_last_of(separators);

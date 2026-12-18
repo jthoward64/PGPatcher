@@ -25,6 +25,7 @@
 #ifdef _WIN32
 #include <windows.h>
 #else
+#include <sys/xattr.h>
 #include <unistd.h>
 #endif
 
@@ -122,6 +123,30 @@ void writeFile(const std::filesystem::path& path,
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
     out.write(reinterpret_cast<const char*>(content.data()), // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
               static_cast<std::streamsize>(content.size()));
+}
+
+bool setHidden(const std::filesystem::path& path)
+{
+#ifdef _WIN32
+    const DWORD attributes = GetFileAttributesW(path.c_str());
+    return attributes != INVALID_FILE_ATTRIBUTES
+        && SetFileAttributesW(path.c_str(), attributes | FILE_ATTRIBUTE_HIDDEN);
+#else
+    static constexpr std::string_view hiddenValue = "0x2";
+    return setxattr(path.c_str(), "user.DOSATTRIB", hiddenValue.data(), hiddenValue.size(), 0) == 0;
+#endif
+}
+
+bool isHidden(const std::filesystem::path& path)
+{
+#ifdef _WIN32
+    const DWORD attributes = GetFileAttributesW(path.c_str());
+    return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_HIDDEN) != 0;
+#else
+    std::array<char, 64> value { };
+    const auto length = getxattr(path.c_str(), "user.DOSATTRIB", value.data(), value.size());
+    return length > 0 && std::string_view(value.data(), static_cast<std::size_t>(length)) == "0x2";
+#endif
 }
 
 std::string readFile(const std::filesystem::path& path)

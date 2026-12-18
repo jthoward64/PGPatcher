@@ -21,6 +21,11 @@ namespace PGGamePath {
 [[nodiscard]] std::wstring parent(std::wstring_view gamePath);
 
 /**
+ * @brief The first folder of a game path, the whole path for a file at the top.
+ */
+[[nodiscard]] std::wstring topFolder(std::wstring_view gamePath);
+
+/**
  * @brief The file name of a game path.
  */
 [[nodiscard]] std::wstring filename(std::wstring_view gamePath);

@@ -1,5 +1,6 @@
 #include "PGDirectory.hpp"
 
+#include "pgutil/PGGamePath.hpp"
 #include "util/Platform.hpp"
 
 #include "PGGlobals.hpp"
@@ -94,7 +95,7 @@ void PGDirectory::findFiles()
         throw std::runtime_error("File map was not populated");
 
     for (const auto& [path, file] : fileMap) {
-        const auto& firstPath = path.begin()->wstring();
+        const auto firstPath = PGGamePath::topFolder(path.wstring());
         const auto extension = path.extension().wstring();
         if (boost::iequals(firstPath, "textures") && boost::iequals(extension, L".dds")) {
             if (!isPathAscii(path)) {

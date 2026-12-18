@@ -1,5 +1,6 @@
 #include "PGModManager.hpp"
 
+#include "pgutil/PGGamePath.hpp"
 #include "util/Platform.hpp"
 
 #include "PGGlobals.hpp"
@@ -320,8 +321,9 @@ void PGModManager::populateModFileMapVortex(const std::filesystem::path& deploym
         // Check if relPath is within s_foldersToMap, or is an archive at the top level: like for Mod Organizer 2, the
         // archives are mapped so that the files in them can be traced back to their mod (modByFileSmart()).
         // Get the first path component of relPath.
-        const auto relPathStr = boost::to_lower_copy(relPath.begin()->wstring());
-        const bool isArchive = !relPath.has_parent_path() && boost::iequals(relPath.extension().wstring(), L".bsa");
+        const auto relPathStr = boost::to_lower_copy(PGGamePath::topFolder(relPath.wstring()));
+        const bool isArchive
+            = PGGamePath::parent(relPath.wstring()).empty() && boost::iequals(relPath.extension().wstring(), L".bsa");
         if (!isArchive && !PGGlobals::s_foldersToMap.contains(relPathStr)) {
             // Skip if not mapping from this folder.
             continue;
@@ -445,19 +447,18 @@ void PGModManager::populateModFileMapMO2(const std::filesystem::path& instanceDi
         foundMods.insert(mod);
 
         m_modMap[mod] = modPtr;
-        for (const auto& folder : PGGlobals::s_foldersToMap) {
-            const auto curSearchDir = curModDir / folder;
-            if (!std::filesystem::exists(curSearchDir)) {
-                // Skip if folder doesn't exist.
+        const auto modEntries = FileUtil::listDirectory(curModDir);
+        for (const auto& folderEntry : modEntries) {
+            if (!folderEntry.isDirectory
+                || !PGGlobals::s_foldersToMap.contains(StringUtil::toLowerASCIIFast(folderEntry.name)))
                 continue;
-            }
 
             try {
                 // The directory listing already says whether an entry is hidden and whether it is a file, and the path
                 // relative to the mod folder follows from the walk, so no file has to be queried on its own.
-                const std::wstring folderPrefix = (folder / L"").wstring();
+                const std::wstring folderPrefix = folderEntry.name + L'\\';
                 FileUtil::walkDirectory(
-                    curSearchDir,
+                    curModDir / folderEntry.name,
                     [this, &folderPrefix, &mod, &modPtr](const std::wstring& relPath,
                                                          const FileUtil::DirectoryEntry& entry) {
                         if (BethesdaDirectory::isHidden(entry)) {
@@ -488,7 +489,7 @@ void PGModManager::populateModFileMapMO2(const std::filesystem::path& instanceDi
         }
 
         // Map any BSAs.
-        for (const auto& entry : FileUtil::listDirectory(curModDir)) {
+        for (const auto& entry : modEntries) {
             if (entry.isRegularFile
                 && boost::iequals(std::filesystem::path(entry.name).extension().wstring(), ".bsa")) {
                 const std::filesystem::path relPathLower = StringUtil::toLowerASCII(entry.name);
@@ -579,14 +580,14 @@ void PGModManager::populateModFileMapMO2(const MO2DataFolder& view,
             continue;
 
         const std::filesystem::path relPath(file.relPath);
-        const bool isTopLevel = !relPath.has_parent_path();
+        const bool isTopLevel = PGGamePath::parent(file.relPath).empty();
         if (isTopLevel) {
             if (!boost::iequals(relPath.extension().wstring(), L".bsa"))
                 continue;
         } else {
-            if (boost::iequals(relPath.filename().wstring(), L"meta.ini"))
+            if (boost::iequals(PGGamePath::filename(file.relPath), L"meta.ini"))
                 continue;
-            if (!PGGlobals::s_foldersToMap.contains(StringUtil::toLowerASCII(relPath.begin()->wstring())))
+            if (!PGGlobals::s_foldersToMap.contains(StringUtil::toLowerASCII(PGGamePath::topFolder(file.relPath))))
                 continue;
         }
 
@@ -953,7 +954,10 @@ std::filesystem::path PGModManager::findMO2Dir(const std::filesystem::path& inst
 std::filesystem::path PGModManager::resolveMO2GamePath(const std::filesystem::path& gamePath,
                                                        const std::filesystem::path& instanceDir)
 {
-    if (gamePath.empty() || gamePath.is_absolute()) {
+    // MO2 writes Windows paths, so a drive letter marks an absolute one on any platform
+    const std::wstring value = gamePath.wstring();
+    const bool hasDrive = value.size() >= 3 && value[1] == L':' && (value[2] == L'\\' || value[2] == L'/');
+    if (gamePath.empty() || gamePath.is_absolute() || hasDrive) {
         // Returned untouched so existing configs (and the update cache keys derived from them) keep their exact value.
         return gamePath;
     }
@@ -964,7 +968,7 @@ std::filesystem::path PGModManager::resolveMO2GamePath(const std::filesystem::pa
     if (mo2Dir.empty())
         return gamePath;
 
-    auto resolved = (mo2Dir / gamePath).lexically_normal();
+    auto resolved = (mo2Dir / PGGamePath::toNative(gamePath)).lexically_normal();
     if (!resolved.has_filename()) {
         // Drop the trailing separator left behind by values such as "." or "Stock Game\".
         resolved = resolved.parent_path();

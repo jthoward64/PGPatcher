@@ -328,7 +328,7 @@ std::filesystem::path BethesdaDirectory::looseFileFullPath(const std::filesystem
     if (file.isGenerated)
         return generatedFilePath(relPath);
 
-    return file.diskPath;
+    return file.diskPath.empty() ? m_dataDir / PGGamePath::toNative(relPath) : file.diskPath;
 }
 
 std::filesystem::path BethesdaDirectory::dataPath() const { return m_dataDir; }
@@ -387,24 +387,24 @@ void BethesdaDirectory::addLooseFilesToMap()
         updateFileMap(relativePath, nullptr, false, entry.mtime, entry.size, m_dataDir / PGGamePath::toNative(relPath));
     };
 
-    // Map top level folder (not recursive).
+    // Map the top level files and walk the folders to map, matched by name in any case.
+    std::vector<std::wstring> foldersToWalk;
     for (const auto& entry : FileUtil::listDirectory(m_dataDir, true)) {
-        if ((m_shouldSkipHiddenFiles && isHidden(entry)) || entry.isDirectory)
+        if (entry.isDirectory) {
+            if (m_foldersToMap.contains(StringUtil::toLowerASCIIFast(entry.name)))
+                foldersToWalk.push_back(entry.name);
+            continue;
+        }
+        if (m_shouldSkipHiddenFiles && isHidden(entry))
             continue;
 
         addEntry(entry.name, entry);
     }
 
-    // Loop through each folder to map.
-    for (const auto& folder : m_foldersToMap) {
-        // Check if folder exists.
-        const auto curCheckFolder = m_dataDir / folder;
-        if (!std::filesystem::exists(curCheckFolder))
-            continue;
-
-        const std::wstring folderPrefix = folder.wstring() + L'\\';
+    for (const auto& folder : foldersToWalk) {
+        const std::wstring folderPrefix = folder + L'\\';
         FileUtil::walkDirectory(
-            curCheckFolder,
+            m_dataDir / folder,
             [this, &addEntry, &folderPrefix](const std::wstring& relPath, const FileUtil::DirectoryEntry& entry) {
                 if (m_shouldSkipHiddenFiles && isHidden(entry)) {
                     // If it's a directory, don't recurse into it.

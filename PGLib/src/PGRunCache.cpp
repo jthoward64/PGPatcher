@@ -1245,7 +1245,7 @@ bool PGRunCache::isSafeRelativePath(const std::wstring& relPath)
     if (relPath.empty())
         return false;
 
-    const std::filesystem::path path(relPath);
+    const std::filesystem::path path = PGGamePath::toNative(relPath);
     if (path.has_root_name() || path.has_root_directory()) {
         // Absolute, drive-relative (C:foo) and UNC paths.
         return false;
@@ -1647,7 +1647,7 @@ void PGRunCache::recordHookOutput(const HookKind& kind,
     auto* const pgd = PGGlobals::pgd();
 
     std::error_code ec;
-    const auto outputPath = pgd->generatedPath() / output;
+    const auto outputPath = pgd->generatedFilePath(output);
     const auto size = std::filesystem::file_size(outputPath, ec);
     if (ec)
         return;

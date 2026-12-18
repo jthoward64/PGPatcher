@@ -44,11 +44,15 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 namespace {
 std::filesystem::path executablePath()
 {
+#ifdef _WIN32
     std::array<wchar_t, MAX_PATH> buffer { };
     if (!GetModuleFileNameW(nullptr, buffer.data(), MAX_PATH)) {
         std::cerr << "Error getting executable path: " << GetLastError() << "\n";
@@ -56,6 +60,14 @@ std::filesystem::path executablePath()
     }
 
     std::filesystem::path outPath = std::filesystem::path(buffer.data());
+#else
+    std::error_code error;
+    std::filesystem::path outPath = std::filesystem::read_symlink("/proc/self/exe", error);
+    if (error) {
+        std::cerr << "Error getting executable path: " << error.message() << "\n";
+        exit(1);
+    }
+#endif
 
     if (std::filesystem::exists(outPath))
         return outPath;
@@ -66,8 +78,10 @@ std::filesystem::path executablePath()
     return { };
 }
 
-void configureDotnetLibDirectory(const std::filesystem::path& exeDir)
+// Outside Windows the libraries' rpath finds dotnetlib
+void configureDotnetLibDirectory([[maybe_unused]] const std::filesystem::path& exeDir)
 {
+#ifdef _WIN32
     const auto libDir = exeDir / "dotnetlib";
     if (!std::filesystem::exists(libDir))
         return;
@@ -81,6 +95,7 @@ void configureDotnetLibDirectory(const std::filesystem::path& exeDir)
         std::cerr << "Failed to add dotnetlib directory to DLL search path.\n";
         exit(1);
     }
+#endif
 }
 
 struct PGToolsCLIArgs {
@@ -526,7 +541,9 @@ int main(int argC,
     std::cin.get();
 #endif
 
+#ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
+#endif
 
     const auto exePath = executablePath().parent_path();
     configureDotnetLibDirectory(exePath);

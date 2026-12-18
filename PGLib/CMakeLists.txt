@@ -31,16 +31,23 @@ find_package(nlohmann_json REQUIRED CONFIG)
 find_package(nlohmann_json_schema_validator REQUIRED)
 find_package(cpptrace REQUIRED CONFIG)
 
-set(WIN32_LIBS
-    uuid.lib
-    kernel32.lib
-    user32.lib
-    comdlg32.lib
-    advapi32.lib
-    shell32.lib
-    ole32.lib
-    oleaut32.lib
-)
+if(WIN32)
+    set(PLATFORM_LIBS
+        uuid.lib
+        kernel32.lib
+        user32.lib
+        comdlg32.lib
+        advapi32.lib
+        shell32.lib
+        ole32.lib
+        oleaut32.lib
+        Shlwapi
+    )
+else()
+    # The static DirectXTex is built with OpenMP and its config does not pass that on
+    find_package(OpenMP REQUIRED)
+    set(PLATFORM_LIBS OpenMP::OpenMP_CXX)
+endif()
 target_link_libraries(${LIBRARY_NAME} PUBLIC
     spdlog::spdlog
     bsa::bsa
@@ -48,11 +55,10 @@ target_link_libraries(${LIBRARY_NAME} PUBLIC
     nifly
     miniz::miniz
     Microsoft::DirectXTex
-    ${WIN32_LIBS}
-    Shlwapi
     nlohmann_json::nlohmann_json
     nlohmann_json_schema_validator::validator
     cpptrace::cpptrace
+    ${PLATFORM_LIBS}
     PGMutagenWrapper
 )
 target_include_directories(${LIBRARY_NAME} PUBLIC include)

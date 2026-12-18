@@ -1,20 +1,47 @@
 #include "util/Platform.hpp"
 
+#include "BestFit.hpp"
+
 #include <NifFile.hpp>
 
+#include <sys/xattr.h>
+
+#include <algorithm>
 #include <array>
+#include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <cwctype>
 #include <filesystem>
 #include <format>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
 #include <vector>
 
 namespace {
+
+// Wine's rule: the hidden bit of the Samba DOS attribute when the file has one, else a name starting with a dot
+bool isHiddenEntry(const std::filesystem::path& path,
+                   std::wstring_view name)
+{
+    static constexpr unsigned hiddenAttribute = 0x2;
+    std::array<char, 64> data { };
+    const auto length = getxattr(path.c_str(), "user.DOSATTRIB", data.data(), data.size());
+    if (length < 0)
+        return name.starts_with(L'.');
+
+    const std::string_view value(data.data(), static_cast<std::size_t>(length));
+    if (!value.starts_with("0x") || value.size() == 2)
+        return false;
+
+    unsigned attributes = 0;
+    const auto* const end = value.data() + value.size();
+    const auto [ptr, ec] = std::from_chars(value.data() + 2, end, attributes, 16);
+    return ec == std::errc() && ptr == end && (attributes & hiddenAttribute) != 0;
+}
 
 constexpr char32_t replacementChar = 0xFFFD;
 constexpr char32_t maxCodePoint = 0x10FFFF;
@@ -107,6 +134,8 @@ wchar_t byteToWide(unsigned codePage,
             return static_cast<wchar_t>(windows1252High.at(byte - 0x80U));
         return static_cast<wchar_t>(byte);
     }
+    if (codePage == Platform::codePageUSASCII)
+        return static_cast<wchar_t>(byte & 0x7FU);
     return static_cast<wchar_t>(replacementChar);
 }
 
@@ -116,14 +145,17 @@ std::optional<char> wideToByte(unsigned codePage,
     const auto codePoint = static_cast<char32_t>(ch);
     if (codePoint < 0x80)
         return static_cast<char>(codePoint);
-    if (codePage != Platform::codePageWindows1252)
+    if (codePoint > 0xFFFF)
         return std::nullopt;
-    if (codePoint >= 0xA0 && codePoint <= 0xFF)
-        return static_cast<char>(codePoint);
-    for (std::size_t i = 0; i < windows1252High.size(); ++i)
-        if (windows1252High.at(i) == codePoint)
-            return static_cast<char>(0x80U + i);
-    return std::nullopt;
+
+    const std::span<const BestFit::Mapping> table = codePage == Platform::codePageWindows1252
+        ? std::span<const BestFit::Mapping>(BestFit::windows1252)
+        : std::span<const BestFit::Mapping>(BestFit::usASCII);
+    const auto wide = static_cast<char16_t>(codePoint);
+    const auto it = std::ranges::lower_bound(table, wide, { }, &BestFit::Mapping::wide);
+    if (it == table.end() || it->wide != wide)
+        return std::nullopt;
+    return static_cast<char>(it->byte);
 }
 
 bool matchesOneGlob(std::wstring_view str,
@@ -219,7 +251,7 @@ std::vector<FileUtil::DirectoryEntry> listDirectory(const std::filesystem::path&
         const auto& path = it->path();
         FileUtil::DirectoryEntry entry;
         entry.name = path.filename().wstring();
-        entry.isHidden = entry.name.starts_with(L'.'); // as Wine reports them
+        entry.isHidden = isHiddenEntry(path, entry.name);
 
         std::error_code entryEc;
         entry.isLink = it->is_symlink(entryEc);
@@ -243,7 +275,17 @@ std::vector<FileUtil::DirectoryEntry> listDirectory(const std::filesystem::path&
     return entries;
 }
 
-std::optional<DirectoryLister> onDiskLister(const std::filesystem::path& /*folder*/) { return std::nullopt; }
+std::optional<DirectoryLister> onDiskLister(const std::filesystem::path& folder)
+{
+    // No virtual file system sits over a folder here, so its listing is the one on disk
+    return [folder](const std::filesystem::path& relDir) -> std::optional<std::vector<FileUtil::DirectoryEntry>> {
+        try {
+            return listDirectory(relDir.empty() ? folder : folder / relDir, true);
+        } catch (const std::filesystem::filesystem_error&) {
+            return std::nullopt;
+        }
+    };
+}
 
 std::filesystem::path knownFolder(KnownFolder /*folder*/) { return { }; }
 
