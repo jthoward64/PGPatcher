@@ -37,7 +37,7 @@ constexpr std::size_t bcBlockRows = 4;
 
 // WIC would ignore the sRGB rules and is only there on Windows
 constexpr auto convertFilter = DirectX::TEX_FILTER_DEFAULT | DirectX::TEX_FILTER_FORCE_NON_WIC;
-constexpr auto mipFilter = DirectX::TEX_FILTER_BOX | DirectX::TEX_FILTER_FORCE_NON_WIC;
+constexpr auto mipFilter = DirectX::TEX_FILTER_LINEAR | DirectX::TEX_FILTER_FORCE_NON_WIC;
 
 constexpr float maxChannelValue = 255.0F;
 constexpr float minValueChannel = 4.0F;
