@@ -1,5 +1,6 @@
 #include "common/BethesdaGame.hpp"
 
+#include "util/FileUtil.hpp"
 #include "util/StringUtil.hpp"
 
 #include <boost/algorithm/string.hpp>
@@ -80,7 +81,7 @@ bool BethesdaGame::isGamePathValid(const std::filesystem::path& gamePath,
 
     // Check if plugins.txt exists for this game type.
     const auto appData = appDataPath.empty() ? gameAppdataSystemPath(type) : appDataPath;
-    return std::filesystem::is_regular_file(appData / "plugins.txt");
+    return std::filesystem::is_regular_file(FileUtil::childPath(appData, L"plugins.txt"));
 }
 
 // Statics.
@@ -209,17 +210,16 @@ auto BethesdaGame::iniPaths() const -> ININame
     const std::filesystem::path gameDocsPath = gameDocumentSystemPath();
 
     // Normal ini file.
-    output.ini = m_gameDocumentPath / output.ini;
-    output.iniPrefs = m_gameDocumentPath / output.iniPrefs;
-    output.iniCustom = m_gameDocumentPath / output.iniCustom;
+    output.ini = FileUtil::childPath(m_gameDocumentPath, output.ini.wstring());
+    output.iniPrefs = FileUtil::childPath(m_gameDocumentPath, output.iniPrefs.wstring());
+    output.iniCustom = FileUtil::childPath(m_gameDocumentPath, output.iniCustom.wstring());
 
     return output;
 }
 
 std::filesystem::path BethesdaGame::pluginsFile() const
 {
-    const std::filesystem::path gamePluginsFile = m_gameAppDataPath / "plugins.txt";
-    return gamePluginsFile;
+    return FileUtil::childPath(m_gameAppDataPath, L"plugins.txt");
 }
 
 std::vector<std::wstring> BethesdaGame::activePlugins(const bool& shouldTrimExtension,

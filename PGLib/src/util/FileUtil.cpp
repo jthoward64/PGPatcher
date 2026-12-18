@@ -1,6 +1,7 @@
 #include "util/FileUtil.hpp"
 
 #include "util/Platform.hpp"
+#include "util/StringUtil.hpp"
 
 #include <nlohmann/detail/output/serializer.hpp>
 #include <nlohmann/json.hpp>
@@ -113,6 +114,21 @@ std::vector<DirectoryEntry> listDirectory(const std::filesystem::path& directory
                                           const bool& shouldSkipPermissionDenied)
 {
     return Platform::listDirectory(directory, shouldSkipPermissionDenied);
+}
+
+std::filesystem::path childPath(const std::filesystem::path& directory,
+                                const std::wstring& name)
+{
+    auto path = directory / name;
+    std::error_code ec;
+    if (std::filesystem::exists(path, ec) || !std::filesystem::is_directory(directory, ec))
+        return path;
+
+    const auto lowerName = StringUtil::toLowerASCII(name);
+    for (const auto& entry : listDirectory(directory, true))
+        if (StringUtil::toLowerASCII(entry.name) == lowerName)
+            return directory / entry.name;
+    return path;
 }
 
 void walkDirectory(const std::filesystem::path& root,
