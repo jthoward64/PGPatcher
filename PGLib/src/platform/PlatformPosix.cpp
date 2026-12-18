@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cwctype>
+#include <exception>
 #include <filesystem>
 #include <format>
 #include <optional>
@@ -301,8 +302,12 @@ std::filesystem::path loadedModuleFolder(const std::wstring& /*moduleName*/) { r
 bool loadNIF(nifly::NifFile& nif,
              std::istream& stream)
 {
-    nif.Load(stream);
-    return true;
+    try {
+        nif.Load(stream);
+        return true;
+    } catch (const std::exception&) {
+        return false;
+    }
 }
 
 std::wstring errorMessage(std::int32_t hr) { return std::format(L"HRESULT 0x{:08X}", static_cast<std::uint32_t>(hr)); }
