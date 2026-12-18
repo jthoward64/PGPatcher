@@ -178,7 +178,8 @@ std::filesystem::path volumeGUIDPath(const std::filesystem::path& folder)
         return { };
     volume.resize(std::wcslen(volume.c_str()));
 
-    const auto folderStr = folder.wstring();
+    // a \\?\ path is taken as written, so its separators must already be backslashes
+    const auto folderStr = std::filesystem::path(folder).make_preferred().wstring();
     if (!boost::istarts_with(folderStr, mount))
         return { };
 
@@ -321,7 +322,8 @@ std::optional<Platform::DirectoryLister> onDiskListerWin(const std::filesystem::
         return std::nullopt;
 
     return [volumePath, folder](const std::filesystem::path& relDir) {
-        return listDirectoryOnDisk(relDir.empty() ? volumePath : volumePath / relDir,
+        return listDirectoryOnDisk(relDir.empty() ? volumePath
+                                                  : volumePath / std::filesystem::path(relDir).make_preferred(),
                                    relDir.empty() ? folder : folder / relDir);
     };
 }
