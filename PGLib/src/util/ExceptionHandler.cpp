@@ -2,6 +2,7 @@
 
 #include "util/Logger.hpp"
 
+#include <cpptrace/utils.hpp>
 #include <atomic>
 #include <exception>
 #include <functional>
@@ -44,7 +45,7 @@ void ExceptionHandler::setException(const std::exception& e,
 {
     const std::scoped_lock lock(s_exceptionMutex);
     if (!s_exceptionThrown.load()) {
-        s_exceptionType = typeid(e).name();
+        s_exceptionType = cpptrace::demangle(typeid(e).name());
         s_exceptionMessage = e.what();
         s_exceptionStackTrace = stackTrace;
         s_exceptionThrown.store(true);
