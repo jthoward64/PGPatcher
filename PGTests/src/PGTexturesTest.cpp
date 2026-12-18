@@ -629,3 +629,48 @@ TEST(PGTexturesStaticTest,
     EXPECT_FALSE(PGTextures::transformTexture(input, none, PGTextures::TextureKernel(), DXGI_FORMAT_R8G8B8A8_UNORM));
 }
 }
+
+TEST(PGTexturesStaticTest,
+     TransformTextureReadsMissingChannelsAsDirect3DDoes)
+{
+    struct Case {
+        DXGI_FORMAT format;
+        DirectX::XMFLOAT4 expected;
+    };
+    constexpr float r = 200.0F / 255;
+    constexpr float g = 100.0F / 255;
+    constexpr float a = 128.0F / 255;
+    const std::array cases {
+        Case { .format = DXGI_FORMAT_R8_UNORM, .expected = { r, 0, 0, 1 } },
+        Case { .format = DXGI_FORMAT_R16_UNORM, .expected = { r, 0, 0, 1 } },
+        Case { .format = DXGI_FORMAT_R16_FLOAT, .expected = { r, 0, 0, 1 } },
+        Case { .format = DXGI_FORMAT_R32_FLOAT, .expected = { r, 0, 0, 1 } },
+        Case { .format = DXGI_FORMAT_BC4_UNORM, .expected = { r, 0, 0, 1 } },
+        Case { .format = DXGI_FORMAT_R8G8_UNORM, .expected = { r, g, 0, 1 } },
+        Case { .format = DXGI_FORMAT_R16G16_FLOAT, .expected = { r, g, 0, 1 } },
+        Case { .format = DXGI_FORMAT_BC5_UNORM, .expected = { r, g, 0, 1 } },
+        Case { .format = DXGI_FORMAT_A8_UNORM, .expected = { 0, 0, 0, a } },
+    };
+    const auto rgba = TestUtil::DDSBuilder::rgbaImage(4, 4, RGBA { .r = 200, .g = 100, .b = 50, .a = 128 });
+
+    for (const auto& testCase : cases) {
+        SCOPED_TRACE(testCase.format);
+        DirectX::ScratchImage input;
+        ASSERT_TRUE(SUCCEEDED(DirectX::IsCompressed(testCase.format)
+                                  ? DirectX::Compress(*rgba.GetImage(0, 0, 0), testCase.format,
+                                                      DirectX::TEX_COMPRESS_DEFAULT, DirectX::TEX_THRESHOLD_DEFAULT,
+                                                      input)
+                                  : DirectX::Convert(*rgba.GetImage(0, 0, 0), testCase.format,
+                                                     DirectX::TEX_FILTER_RGB_COPY_RED, DirectX::TEX_THRESHOLD_DEFAULT,
+                                                     input)));
+
+        DirectX::ScratchImage output;
+        ASSERT_TRUE(PGTextures::transformTexture(input, output, identityKernel(), DXGI_FORMAT_R32G32B32A32_FLOAT));
+        const auto* pixel = reinterpret_cast<const DirectX::XMFLOAT4*>(output.GetImage(0, 0, 0)->pixels);
+        constexpr float tolerance = 1.5F / 255;
+        EXPECT_NEAR(pixel->x, testCase.expected.x, tolerance);
+        EXPECT_NEAR(pixel->y, testCase.expected.y, tolerance);
+        EXPECT_NEAR(pixel->z, testCase.expected.z, tolerance);
+        EXPECT_NEAR(pixel->w, testCase.expected.w, tolerance);
+    }
+}

@@ -62,6 +62,45 @@ DirectX::XMFLOAT4A* linearRow(const DirectX::Image& image,
     return reinterpret_cast<DirectX::XMFLOAT4A*>(image.pixels + (row * image.rowPitch));
 }
 
+bool isRedOnly(DXGI_FORMAT format)
+{
+    switch (format) {
+    case DXGI_FORMAT_R32_TYPELESS:
+    case DXGI_FORMAT_R32_FLOAT:
+    case DXGI_FORMAT_R32_UINT:
+    case DXGI_FORMAT_R32_SINT:
+    case DXGI_FORMAT_R16_TYPELESS:
+    case DXGI_FORMAT_R16_FLOAT:
+    case DXGI_FORMAT_R16_UNORM:
+    case DXGI_FORMAT_R16_UINT:
+    case DXGI_FORMAT_R16_SNORM:
+    case DXGI_FORMAT_R16_SINT:
+    case DXGI_FORMAT_R8_TYPELESS:
+    case DXGI_FORMAT_R8_UNORM:
+    case DXGI_FORMAT_R8_UINT:
+    case DXGI_FORMAT_R8_SNORM:
+    case DXGI_FORMAT_R8_SINT:
+    case DXGI_FORMAT_R1_UNORM:
+    case DXGI_FORMAT_BC4_TYPELESS:
+    case DXGI_FORMAT_BC4_UNORM:
+    case DXGI_FORMAT_BC4_SNORM:
+        return true;
+    default:
+        return false;
+    }
+}
+
+// DirectXTex copies a red-only format's red into green and blue; Direct3D reads them as 0
+void clearGreenAndBlue(const DirectX::Image& linear)
+{
+    for (std::size_t row = 0; row < linear.height; ++row) {
+        for (auto& pixel : std::span(linearRow(linear, row), linear.width)) {
+            pixel.y = 0;
+            pixel.z = 0;
+        }
+    }
+}
+
 /// Calls rowsFn for consecutive strips of an image, each as linear RGBA rows.
 bool forEachLinearStrip(const DirectX::Image& image,
                         const std::function<void(std::size_t firstRow,
@@ -88,6 +127,8 @@ bool forEachLinearStrip(const DirectX::Image& image,
         if (FAILED(hr))
             return false;
 
+        if (isRedOnly(image.format))
+            clearGreenAndBlue(*linear.GetImage(0, 0, 0));
         rowsFn(y, *linear.GetImage(0, 0, 0));
     }
 
