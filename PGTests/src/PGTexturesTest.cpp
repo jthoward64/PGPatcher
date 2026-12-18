@@ -661,7 +661,8 @@ TEST(PGTexturesStaticTest,
                                                       DirectX::TEX_COMPRESS_DEFAULT, DirectX::TEX_THRESHOLD_DEFAULT,
                                                       input)
                                   : DirectX::Convert(*rgba.GetImage(0, 0, 0), testCase.format,
-                                                     DirectX::TEX_FILTER_RGB_COPY_RED, DirectX::TEX_THRESHOLD_DEFAULT,
+                                                     DirectX::TEX_FILTER_RGB_COPY_RED | DirectX::TEX_FILTER_FORCE_NON_WIC,
+                                                     DirectX::TEX_THRESHOLD_DEFAULT,
                                                      input)));
 
         DirectX::ScratchImage output;
