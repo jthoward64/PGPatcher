@@ -1,0 +1,16 @@
+{
+  "dependencies": [
+    "boost-algorithm",
+    "boost-crc",
+    "boost-gil",
+    "boost-iostreams",
+    "cpptrace",
+    "directxtex",
+    "gtest",
+    "json-schema-validator",
+    "miniz",
+    "nlohmann-json",
+    "rsm-bsa",
+    "spdlog"
+  ]
+}

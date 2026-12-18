@@ -101,9 +101,9 @@ Utility code that is exclusively for the PG ecosystem.
 
 Generic utility code that can be used anywhere. This code cannot contain any reference to `PG`.
 
-#### `PGD3D`
+#### `PGTextures`
 
-PGD3D is the class responsible for GPU hardware acceleration. It is initialized as an object from `PGPatcher` or `pgtools` and should be treated as a singleton. It makes use of the DirectX11 API and implements several helpers to assist in running compute shaders on the GPU. This is what allows PGPatcher to be very fast at texture processing and reading.
+PGTextures reads DDS textures of the load order, caches their headers, classifies environment masks and transforms textures. It is initialized as an object from `PGPatcher` or `pgtools` and should be treated as a singleton. A transform runs a CPU kernel (`PGTextures::TextureKernel`) over the top mip of a texture, read as linear RGBA the way Direct3D's `Texture2D::Load` reads it, one strip of rows at a time, and builds the output's mip chain with a box filter. Texture generation runs on the patcher's worker threads, one texture per thread.
 
 #### `PGDirectory`
 

@@ -417,7 +417,7 @@ auto PGMeshPermutationTracker::saveMeshes(const bool& shouldUpdateBounds,
 
     // Nothing is written over an existing output.
     for (size_t i = 0; i < m_outputMeshes.size(); i++) {
-        const auto meshFilename = pgd->generatedPath() / meshPath(m_origMeshPath, m_ignoreBaseMesh ? i + 1 : i);
+        const auto meshFilename = pgd->generatedFilePath(meshPath(m_origMeshPath, m_ignoreBaseMesh ? i + 1 : i));
         if (std::filesystem::exists(meshFilename))
             throw std::runtime_error("Output mesh file already exists: " + meshFilename.string());
     }

@@ -7,6 +7,11 @@ set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)
 include_directories("include")
 file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS include/*.hpp)
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS src/*.cpp)
+if(WIN32)
+    list(FILTER SOURCES EXCLUDE REGEX "/src/platform/PlatformPosix\\.cpp$")
+else()
+    list(FILTER SOURCES EXCLUDE REGEX "/src/platform/PlatformWindows\\.cpp$")
+endif()
 
 #
 # Library
@@ -26,10 +31,7 @@ find_package(nlohmann_json REQUIRED CONFIG)
 find_package(nlohmann_json_schema_validator REQUIRED)
 find_package(cpptrace REQUIRED CONFIG)
 
-set(D3D_LIBS
-    d3d11.lib
-    dxgi.lib
-    dxguid.lib
+set(WIN32_LIBS
     uuid.lib
     kernel32.lib
     user32.lib
@@ -46,7 +48,7 @@ target_link_libraries(${LIBRARY_NAME} PUBLIC
     nifly
     miniz::miniz
     Microsoft::DirectXTex
-    ${D3D_LIBS}
+    ${WIN32_LIBS}
     Shlwapi
     nlohmann_json::nlohmann_json
     nlohmann_json_schema_validator::validator
@@ -54,14 +56,6 @@ target_link_libraries(${LIBRARY_NAME} PUBLIC
     PGMutagenWrapper
 )
 target_include_directories(${LIBRARY_NAME} PUBLIC include)
-
-#
-# Shaders, compiled at build time and embedded in the binary (see cmake/PGShaders.cmake)
-#
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/PGShaders.cmake)
-pg_add_compiled_shaders(PGLibShaders ${CMAKE_CURRENT_SOURCE_DIR}/cshaders ${CMAKE_CURRENT_BINARY_DIR}/shaders)
-add_dependencies(${LIBRARY_NAME} PGLibShaders)
-target_include_directories(${LIBRARY_NAME} PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/shaders)
 
 # include and link mutagen wrapper output
 add_dependencies(${LIBRARY_NAME} PGMutagenWrapper)

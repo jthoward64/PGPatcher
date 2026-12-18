@@ -1,10 +1,10 @@
 #include "PGPatcher.hpp"
 
-#include "PGD3D.hpp"
 #include "PGDirectory.hpp"
 #include "PGGlobals.hpp"
 #include "PGPlugin.hpp"
 #include "PGRunCache.hpp"
+#include "PGTextures.hpp"
 #include "handlers/HandlerLightPlacerTracker.hpp"
 #include "patchers/PatcherMeshPreStockMarker.hpp"
 #include "patchers/PatcherTextureHookConvertToCM.hpp"
@@ -25,8 +25,8 @@
 #include "Geometry.hpp"
 #include "NifFile.hpp"
 #include "Shaders.hpp"
+#include "util/DirectXTexInclude.hpp"
 #include "util/TaskQueue.hpp"
-#include <DirectXTex.h>
 #include <boost/algorithm/string.hpp>
 #include <boost/algorithm/string/case_conv.hpp>
 #include <boost/algorithm/string/predicate.hpp>
@@ -40,7 +40,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <d3d11.h>
 #include <exception>
 #include <filesystem>
 #include <fmt/xchar.h>
@@ -56,8 +55,6 @@
 #include <unordered_set>
 #include <utility>
 #include <vector>
-#include <winerror.h>
-#include <winnt.h>
 
 // Statics.
 std::shared_mutex PGPatcher::s_diffJSONMutex;
@@ -745,7 +742,7 @@ TaskTracker::Result PGPatcher::patchDDS(const std::filesystem::path& ddsPath)
         throw std::runtime_error("File is not a DDS file");
 
     DirectX::ScratchImage ddsImage;
-    if (!PGGlobals::pgD3D()->getDDS(ddsPath, ddsImage)) {
+    if (!PGGlobals::pgTextures()->getDDS(ddsPath, ddsImage)) {
         Logger::error(L"Unable to process texture: {}", ddsPath.wstring());
         return TaskTracker::Result::Failure;
     }
@@ -776,16 +773,16 @@ TaskTracker::Result PGPatcher::patchDDS(const std::filesystem::path& ddsPath)
 
     if (ddsModified) {
         // Save to output.
-        const std::filesystem::path outputFile = pgd->generatedPath() / ddsPath;
+        const std::filesystem::path outputFile = pgd->generatedFilePath(ddsPath);
         std::filesystem::create_directories(outputFile.parent_path());
 
         const HRESULT hr = DirectX::SaveToDDSFile(ddsImage.GetImages(),
                                                   ddsImage.GetImageCount(),
                                                   ddsImage.GetMetadata(),
                                                   DirectX::DDS_FLAGS_NONE,
-                                                  outputFile.c_str());
+                                                  outputFile.wstring().c_str());
         if (FAILED(hr)) {
-            Logger::error(L"Unable to save texture {}: {}", outputFile.wstring(), PGD3D::hresultErrorMessage(hr));
+            Logger::error(L"Unable to save texture {}: {}", outputFile.wstring(), PGTextures::hresultErrorMessage(hr));
             return TaskTracker::Result::Failure;
         }
 

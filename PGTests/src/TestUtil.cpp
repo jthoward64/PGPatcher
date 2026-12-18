@@ -22,11 +22,24 @@
 #include <system_error>
 #include <thread>
 #include <vector>
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace TestUtil {
 
 namespace {
+unsigned long currentProcessId()
+{
+#ifdef _WIN32
+    return GetCurrentProcessId();
+#else
+    return static_cast<unsigned long>(getpid());
+#endif
+}
+
 std::atomic<unsigned>& tempDirCounter()
 {
     static std::atomic<unsigned> counter { 0 };
@@ -78,7 +91,7 @@ std::shared_ptr<CaptureSink>& captureSink()
 TempDir::TempDir()
 {
     const auto base = std::filesystem::temp_directory_path() / L"pgtests";
-    const auto name = std::to_wstring(GetCurrentProcessId()) + L"_" + std::to_wstring(tempDirCounter()++);
+    const auto name = std::to_wstring(currentProcessId()) + L"_" + std::to_wstring(tempDirCounter()++);
     m_path = base / name;
     std::filesystem::remove_all(m_path);
     std::filesystem::create_directories(m_path);
@@ -120,14 +133,20 @@ std::string readFile(const std::filesystem::path& path)
 bool createJunction(const std::filesystem::path& link,
                     const std::filesystem::path& target)
 {
+#ifdef _WIN32
     const std::wstring command
         = L"cmd /C mklink /J \"" + link.wstring() + L"\" \"" + target.wstring() + L"\" > nul 2>&1";
     return (_wsystem(command.c_str()) == 0) && std::filesystem::exists(link);
+#else
+    std::error_code error;
+    std::filesystem::create_directory_symlink(target, link, error);
+    return !error && std::filesystem::exists(link);
+#endif
 }
 
 std::string uniqueMessage(const std::string& prefix)
 {
-    return prefix + " #" + std::to_string(GetCurrentProcessId()) + "." + std::to_string(uniqueMessageCounter()++);
+    return prefix + " #" + std::to_string(currentProcessId()) + "." + std::to_string(uniqueMessageCounter()++);
 }
 
 std::wstring uniqueMessageW(const std::wstring& prefix)
@@ -139,11 +158,17 @@ std::string pathToUTF8(const std::filesystem::path& path) { return StringUtil::u
 
 std::filesystem::path executableDir()
 {
+#ifdef _WIN32
     std::array<wchar_t, MAX_PATH> buffer { };
     if (!GetModuleFileNameW(nullptr, buffer.data(), MAX_PATH))
         return { };
 
     return std::filesystem::path(buffer.data()).parent_path();
+#else
+    std::error_code error;
+    const auto exe = std::filesystem::read_symlink("/proc/self/exe", error);
+    return error ? std::filesystem::path() : exe.parent_path();
+#endif
 }
 
 bool waitFor(const std::function<bool()>& predicate,

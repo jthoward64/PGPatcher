@@ -1,5 +1,7 @@
 #include "PGModManager.hpp"
 
+#include "util/Platform.hpp"
+
 #include "PGGlobals.hpp"
 #include "PGRunObserver.hpp"
 #include "common/BethesdaDirectory.hpp"
@@ -40,11 +42,7 @@
 #include <unordered_set>
 #include <utility>
 #include <vector>
-#include <windows.h>
 
-#include <objbase.h>
-#include <shlobj.h>
-#include <tlhelp32.h>
 
 uint8_t PGModManager::fromHexDigit(char c)
 {
@@ -926,33 +924,7 @@ std::filesystem::path PGModManager::mo2DirFromUSVFS()
 {
     // MO2 injects usvfs_x64.dll from its own install folder into every process it launches, so the folder of that
     // loaded module is the folder containing ModOrganizer.exe.
-    HANDLE hSnapshot = INVALID_HANDLE_VALUE;
-    for (unsigned attempt = 0; attempt < moduleSnapshotMaxAttempts; ++attempt) {
-        hSnapshot = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, GetCurrentProcessId());
-        if (hSnapshot != INVALID_HANDLE_VALUE || GetLastError() != ERROR_BAD_LENGTH)
-            break;
-        // Transient: the module list changed while the snapshot was taken, retry.
-    }
-
-    if (hSnapshot == INVALID_HANDLE_VALUE)
-        return { };
-
-    std::filesystem::path mo2Dir;
-    MODULEENTRY32W me32 { };
-    me32.dwSize = sizeof(MODULEENTRY32W);
-    if (Module32FirstW(hSnapshot, &me32)) {
-        do { // NOLINT(cppcoreguidelines-avoid-do-while)
-            // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-array-to-pointer-decay)
-            if (boost::iequals(std::wstring(me32.szModule), std::wstring(mo2UsvfsDLLName))) {
-                // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-array-to-pointer-decay)
-                mo2Dir = std::filesystem::path(me32.szExePath).parent_path();
-                break;
-            }
-        } while (Module32NextW(hSnapshot, &me32));
-    }
-
-    CloseHandle(hSnapshot);
-    return mo2Dir;
+    return Platform::loadedModuleFolder(mo2UsvfsDLLName);
 }
 
 std::filesystem::path PGModManager::findMO2Dir(const std::filesystem::path& instanceDir)
@@ -1127,20 +1099,8 @@ std::vector<std::wstring> PGModManager::mo2ListSetting(const std::filesystem::pa
 
 std::wstring PGModManager::mo2CurrentInstanceName()
 {
-    std::wstring value(MAX_PATH, L'\0');
-    auto size = static_cast<DWORD>(value.size() * sizeof(wchar_t));
-    const auto status = RegGetValueW(HKEY_CURRENT_USER,
-                                     mo2RegistryKey,
-                                     mo2RegistryCurrentInstanceValue,
-                                     RRF_RT_REG_SZ,
-                                     nullptr,
-                                     value.data(),
-                                     &size);
-    if (status != ERROR_SUCCESS)
-        return { };
-
-    value.resize(wcsnlen(value.c_str(), value.size()));
-    return value;
+    return Platform::registryString(
+        Platform::RegistryRoot::CurrentUser, mo2RegistryKey, mo2RegistryCurrentInstanceValue);
 }
 
 std::filesystem::path PGModManager::runningMO2InstanceDir()
@@ -1150,11 +1110,9 @@ std::filesystem::path PGModManager::runningMO2InstanceDir()
         return { };
 
     std::filesystem::path globalInstancesDir;
-    PWSTR localAppData = nullptr;
-    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &localAppData)) && localAppData) {
-        globalInstancesDir = std::filesystem::path(localAppData) / mo2GlobalInstancesFolder;
-        CoTaskMemFree(localAppData);
-    }
+    const auto localAppData = Platform::knownFolder(Platform::KnownFolder::LocalAppData);
+    if (!localAppData.empty())
+        globalInstancesDir = localAppData / mo2GlobalInstancesFolder;
 
     return runningMO2InstanceDir(mo2Dir, mo2CurrentInstanceName(), globalInstancesDir);
 }
