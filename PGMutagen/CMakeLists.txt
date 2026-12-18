@@ -46,6 +46,8 @@ else()
     set(PGMUTAGEN_RID "linux-x64")
     set(PGMUTAGEN_LIB "${PGMUTAGENNE_BIN_DIR}/PGMutagenNE.so")
     set(PGMUTAGEN_DNNE_LINKER_FLAGS "-Wl,-soname,PGMutagenNE.so")
+    # DNNE compiles its export shim with clang unless told which compiler to use
+    set(PGMUTAGEN_DNNE_COMPILER "-p:DnneCompilerCommand=${CMAKE_C_COMPILER}")
 endif()
 
 set(GENERATED_CSPROJ "${CMAKE_CURRENT_SOURCE_DIR}/PGMutagen.csproj")
@@ -138,6 +140,7 @@ add_custom_command(
         --self-contained true
         --no-restore
         -p:Platform=x64
+        ${PGMUTAGEN_DNNE_COMPILER}
         -p:OutputPath=${PGMUTAGENNE_BIN_DIR}/
         -p:BaseIntermediateOutputPath=${PGMUTAGENNE_OBJ_DIR}/
         --output ${PGMUTAGENNE_BIN_DIR}/
